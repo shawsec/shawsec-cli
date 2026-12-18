@@ -1,0 +1,19 @@
+bin/
+dist/
+bom*.json
+
+# secrets and local files: never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.kubeconfig
+.DS_Store
+.claude/
+.idea/
+.vscode/
+shawsec
+shawsec-*
+!shawsec-*/

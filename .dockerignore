@@ -1,0 +1,10 @@
+# keep the build context to the sources: no local binaries, SBOMs, env files or VCS data
+bin/
+dist/
+bom*.json
+*.cdx.json
+.git/
+.env
+.env.*
+*.pem
+*.key

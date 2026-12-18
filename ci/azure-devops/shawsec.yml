@@ -1,0 +1,92 @@
+# ShawSec SBOM for Azure DevOps Pipelines (step template).
+#
+# In your azure-pipelines.yml:
+#   resources:
+#     repositories:
+#       - repository: shawsec
+#         type: github
+#         name: shawsec/shawsec-cli
+#         ref: refs/tags/v0.2.0
+#         endpoint: github   # a GitHub service connection
+#   steps:
+#     - template: ci/azure-devops/shawsec.yml@shawsec
+#       parameters:
+#         project: ledger-pos
+# Add SHAWSEC_TOKEN as a secret pipeline variable. Linux and macOS agents.
+parameters:
+  - name: project   # the project slug, e.g. ledger-pos (created on its first upload)
+    type: string
+    default: ""
+  - name: name      # optional: display name for a new project
+    type: string
+    default: ""
+  - name: product   # deprecated: use project. Given, project is the old sub-project inside it
+    type: string
+    default: ""
+  - name: version        # empty: the tag on a tag build; on a branch build, a branch scan (not a release)
+    type: string
+    default: ""
+  - name: kind           # optional: ShawSec detects it (image: container, firmware build SBOM: firmware)
+    type: string
+    default: ""
+  - name: path
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: sbomFile
+    type: string
+    default: ""
+  - name: dockerfile     # with image: the Dockerfile it was built from (names the base image).
+                         # Alone: built on the agent and scanned, for pipelines that build no image (not pushed)
+    type: string
+    default: ""
+  - name: image          # the image your pipeline built and ships, e.g. myacr.azurecr.io/app:$(Build.SourceBranchName)
+    type: string
+    default: ""
+  - name: apiUrl
+    type: string
+    default: https://api.shawsec.com
+  - name: cliVersion
+    type: string
+    default: v0.2.0
+
+steps:
+  - bash: |
+      set -euo pipefail
+      # The template is not checked out, so fetch the installer from the same pinned release.
+      curl -fsSL "https://raw.githubusercontent.com/shawsec/shawsec-cli/$SHAWSEC_VERSION/ci/install.sh" -o "$(Agent.TempDirectory)/shawsec-install.sh"
+      dir=$(SHAWSEC_INSTALL_DIR="$(Agent.TempDirectory)/shawsec-bin" sh "$(Agent.TempDirectory)/shawsec-install.sh" --with-syft | tail -n 1)
+      echo "##vso[task.prependpath]$dir"
+    displayName: Install shawsec CLI and syft
+    env:
+      SHAWSEC_VERSION: ${{ parameters.cliVersion }}
+
+  - bash: |
+      set -euo pipefail
+      file="${SHAWSEC_SBOM_FILE:-$(Build.ArtifactStagingDirectory)/bom.cdx.json}"
+      if [ -n "$SHAWSEC_IMAGE" ]; then
+        # the image your pipeline built; the Dockerfile (if given) only names its base image
+        shawsec sbom --image "$SHAWSEC_IMAGE" ${SHAWSEC_DOCKERFILE:+--dockerfile "$SHAWSEC_DOCKERFILE"} -o "$file"
+      elif [ -n "$SHAWSEC_DOCKERFILE" ]; then shawsec sbom --dockerfile "$SHAWSEC_DOCKERFILE" -o "$file"   # builds it here
+      elif [ -z "$SHAWSEC_SBOM_FILE" ]; then shawsec sbom "$SHAWSEC_PATH" -o "$file"; fi
+      release="$SHAWSEC_RELEASE"
+      case "$BUILD_SOURCEBRANCH" in refs/tags/*) release="${release:-$BUILD_SOURCEBRANCHNAME}" ;; esac
+      # the project comes from SHAWSEC_PROJECT (or the deprecated SHAWSEC_PRODUCT, mapped by ShawSec)
+      shawsec push --version "$release" --branch-scan ${SHAWSEC_KIND:+--kind "$SHAWSEC_KIND"} ${SHAWSEC_PROJECT_NAME:+--name "$SHAWSEC_PROJECT_NAME"} --file "$file"
+    displayName: Generate and upload SBOM
+    env:
+      SHAWSEC_TOKEN: $(SHAWSEC_TOKEN)   # secret variables must be mapped explicitly
+      SHAWSEC_API_URL: ${{ parameters.apiUrl }}
+      SHAWSEC_PRODUCT: ${{ parameters.product }}
+      SHAWSEC_PROJECT: ${{ parameters.project }}
+      SHAWSEC_PROJECT_NAME: ${{ parameters.name }}
+      SHAWSEC_RELEASE: ${{ parameters.version }}
+      SHAWSEC_KIND: ${{ parameters.kind }}
+      SHAWSEC_PATH: ${{ parameters.path }}
+      SHAWSEC_SBOM_FILE: ${{ parameters.sbomFile }}
+      SHAWSEC_IMAGE: ${{ parameters.image }}
+      SHAWSEC_DOCKERFILE: ${{ parameters.dockerfile }}
+
+  - publish: $(Build.ArtifactStagingDirectory)/bom.cdx.json
+    artifact: sbom
+    condition: and(succeeded(), eq('${{ parameters.sbomFile }}', ''))
+    displayName: Keep SBOM as CRA evidence
