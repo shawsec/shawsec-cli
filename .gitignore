@@ -14,6 +14,6 @@ bom*.json
 .claude/
 .idea/
 .vscode/
-shawsec
+/shawsec
 shawsec-*
 !shawsec-*/

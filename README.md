@@ -12,6 +12,13 @@ shawsec version
 `https://api.shawsec.com`; for local development use `http://localhost:5004`. Plain `http://` is refused for any
 other host, so the token is never sent unencrypted.
 
+**API:** the CLI calls ShawSec's resource API, `/api/v1`: `GET /api/v1/ci-policy` before it scans, then
+`POST /api/v1/evidence` for a release (`POST /api/v1/scans` for a branch scan), and `GET /api/v1/releases/{id}/gate`
+while it waits for the build gate. Uploads carry an `Idempotency-Key`, and the CLI retries them with the same key
+when the connection drops or ShawSec is busy (429, 502, 503, 504), so a retried upload is recorded once. A
+`Warning` header from the API is printed on stderr (`Warning: …`), as kubectl does. CLI versions before this one call
+the older `/v1` API, which keeps working for them; upgrade when a `Warning` tells you to.
+
 Branch scans: add `--branch-scan` and pass an empty `--version` on pushes to a branch (the CI templates do this).
 Tags upload a release; a push to the project's watched branch (set in ShawSec, default the repository's branch or
 `main`) uploads a branch scan instead. It is not a release: it never shows in reports or VEX, and only confirms that
