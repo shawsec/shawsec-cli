@@ -216,18 +216,19 @@ func cmdPush(args []string) int {
 		return 2
 	}
 	c := client.New(api, token)
-	pol, err := c.Policy(ref)
-	if err != nil {
+	pol, polErr := c.Policy(ref)
+	if polErr != nil {
 		var apiErr *client.APIError
-		if errors.As(err, &apiErr) && apiErr.Status == 403 {
+		// 404: the token may not use this project (/api/v1 never says whether another one exists); 403: older APIs
+		if errors.As(polErr, &apiErr) && (apiErr.Status == 403 || apiErr.Status == 404) {
 			fmt.Fprintln(os.Stderr, "error:", apiErr.Detail)
 			return 1
 		}
 		// a network hiccup: never block an upload because the policy is unreadable
-		fmt.Fprintln(os.Stderr, "note: could not read the project's CI policy; uploading without it:", err)
+		fmt.Fprintln(os.Stderr, "note: could not read the project's CI policy; uploading without it:", polErr)
 		pol = &client.CIPolicy{Scan: client.ScanPolicy{Gate: "off"}}
 	}
-	scan := scanSecrets(pol.Secrets, *secretsDir, *file)
+	scan := scanSecrets(pol.SecretPolicy(), *secretsDir, *file)
 	if scan.failed {
 		return 1
 	}
@@ -237,7 +238,11 @@ func cmdPush(args []string) int {
 			fmt.Fprintln(os.Stderr, "note: no --version and no branch found in the CI environment; nothing uploaded")
 			return 0
 		}
-		res, err := c.PushBranch(client.PushInput{Ref: ref, File: *file, Secrets: scan.report, Source: src}, src.Branch)
+		if polErr != nil { // the project's id comes with its policy
+			fmt.Fprintln(os.Stderr, "error: could not read the project's CI policy, so the branch scan was not sent")
+			return 1
+		}
+		res, err := c.PushBranch(client.PushInput{Ref: ref, File: *file, Secrets: scan.report, Source: src}, pol.Asset, src.Branch)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
@@ -401,15 +406,7 @@ type secretScan struct {
 }
 
 // scanSecrets applies the project's secret-scanning policy: off unless someone turned it on for the project.
-func scanSecrets(raw json.RawMessage, dir, sbomFile string) secretScan {
-	var pol secrets.Policy
-	if len(raw) == 0 {
-		return secretScan{}
-	}
-	if err := json.Unmarshal(raw, &pol); err != nil {
-		fmt.Fprintln(os.Stderr, "note: could not read the secret-scanning policy, skipping secret scan:", err)
-		return secretScan{}
-	}
+func scanSecrets(pol secrets.Policy, dir, sbomFile string) secretScan {
 	if !pol.Enabled {
 		return secretScan{}
 	}

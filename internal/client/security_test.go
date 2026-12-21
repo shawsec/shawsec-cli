@@ -34,7 +34,7 @@ func TestNoHTTPSDowngradeRedirect(t *testing.T) {
 	}))
 	defer plain.Close()
 	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, plain.URL+"/v1/ci/policy", http.StatusFound)
+		http.Redirect(w, r, plain.URL+"/api/v1/ci-policy", http.StatusFound)
 	}))
 	defer tls.Close()
 	c := New(tls.URL, "secret-token")
