@@ -238,8 +238,8 @@ func cmdPush(args []string) int {
 			fmt.Fprintln(os.Stderr, "note: no --version and no branch found in the CI environment; nothing uploaded")
 			return 0
 		}
-		if polErr != nil { // the project's id comes with its policy
-			fmt.Fprintln(os.Stderr, "error: could not read the project's CI policy, so the branch scan was not sent")
+		if polErr != nil { // the project's id comes with its policy: without it the scan can't be sent
+			fmt.Fprintln(os.Stderr, "error:", polErr)
 			return 1
 		}
 		res, err := c.PushBranch(client.PushInput{Ref: ref, File: *file, Secrets: scan.report, Source: src}, pol.Asset, src.Branch)
