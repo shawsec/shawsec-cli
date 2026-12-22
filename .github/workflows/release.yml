@@ -4,6 +4,11 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:   # publish the image of a version already released (the release itself is immutable)
+    inputs:
+      version:
+        description: The released version, e.g. v0.3.0
+        required: true
 permissions:
   contents: read
 jobs:
@@ -16,16 +21,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.version || github.ref }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Test
+        if: github.event_name == 'push'
         run: go vet ./... && go test -count=1 ./...
       - name: Build the binaries
+        if: github.event_name == 'push'
         env:
           VERSION: ${{ github.ref_name }}
         run: make release VERSION="$VERSION"
       - name: Publish the GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
@@ -35,11 +44,11 @@ jobs:
           gh release edit "$VERSION" --draft=false --latest
       - name: Build and push the CI image
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           ACTOR: ${{ github.actor }}
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          tag="ghcr.io/shawsec/cli:${VERSION#v}"
-          docker build --build-arg VERSION="$VERSION" -t "$tag" .
-          docker push "$tag"
+          docker buildx create --use
+          docker buildx build --push --provenance=false --build-arg VERSION="$VERSION" \
+            -t "ghcr.io/shawsec/cli:${VERSION#v}" .
