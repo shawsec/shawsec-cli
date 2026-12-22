@@ -159,3 +159,7 @@ Each repository or container image you ship is an asset in ShawSec. Push each fr
 deprecated and print a warning. ShawSec maps them to one slug: `--product ledger-pos` alone (or with `--project main`)
 uploads to `ledger-pos`, and `--product ledger-pos --project firmware` to `ledger-pos-firmware`. Switch to `--asset`
 with that slug.
+
+## Licence
+
+Apache License 2.0: see [LICENSE](LICENSE). Copyright 2026 ShawSec.
