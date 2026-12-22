@@ -8,13 +8,13 @@ import (
 )
 
 func TestCheckURL(t *testing.T) {
-	ok := []string{"https://api.shawsec.com", "http://localhost:5000", "http://127.0.0.1:5000/", "http://[::1]:8000"}
+	ok := []string{"https://api.shawsec.ai", "http://localhost:5000", "http://127.0.0.1:5000/", "http://[::1]:8000"}
 	for _, u := range ok {
 		if err := CheckURL(u); err != nil {
 			t.Errorf("%s: unexpected error %v", u, err)
 		}
 	}
-	bad := []string{"http://api.shawsec.com", "ftp://x", "api.shawsec.com", "", "https://user:pw@api.shawsec.com"}
+	bad := []string{"http://api.shawsec.ai", "ftp://x", "api.shawsec.ai", "", "https://user:pw@api.shawsec.ai"}
 	for _, u := range bad {
 		err := CheckURL(u)
 		if err == nil {

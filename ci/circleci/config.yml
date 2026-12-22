@@ -1,13 +1,13 @@
-# ShawSec SBOM for CircleCI: add this job and workflow to .circleci/config.yml.
-# Put SHAWSEC_TOKEN in a context (here "shawsec") and set SHAWSEC_PROJECT below.
+# ShawSec for CircleCI: add this job and workflow to .circleci/config.yml.
+# Put SHAWSEC_TOKEN in a context (here "shawsec") and set SHAWSEC_ASSET below.
 version: 2.1
 
 jobs:
   shawsec-sbom:
     docker:
-      - image: ghcr.io/shawsec/cli:0.2.0
+      - image: ghcr.io/shawsec/cli:0.3.0
     environment:
-      SHAWSEC_PROJECT: ledger-pos   # the project slug (created on its first upload)
+      SHAWSEC_ASSET: ledger-pos   # its slug in ShawSec (created on its first upload)
     steps:
       - checkout
       - run:
@@ -27,4 +27,4 @@ workflows:
             tags:
               only: /^v.*/
             branches:
-              only: main   # the branch ShawSec watches for the project: a branch scan, not a release
+              only: main   # the branch ShawSec watches: a branch scan, not a release

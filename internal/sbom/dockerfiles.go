@@ -130,8 +130,8 @@ func BaseImage(dockerfile string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	stages := map[string]string{} // stage name -> the image it starts from
+	defer func() { _ = f.Close() }() // read only: nothing to lose on close
+	stages := map[string]string{}    // stage name -> the image it starts from
 	last := ""
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)

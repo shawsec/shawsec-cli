@@ -20,7 +20,7 @@ import (
 
 var version = "dev" // set at build time: -ldflags "-X main.version=v0.1.0"
 
-const usage = `shawsec: CRA evidence from your CI pipeline
+const usage = `shawsec: know what you ship, and hear when it is exploited (ShawSec, from your CI pipeline)
 
 Usage:
   shawsec sbom [path] [-o bom.cdx.json] [--tool syft|cdxgen|trivy]
@@ -36,20 +36,25 @@ Usage:
     --dockerfile FILE|DIR builds a Dockerfile or Containerfile with docker, podman or buildah,
                           scans the image, then removes it. Options: --context DIR,
                           --build-arg KEY=VALUE (repeatable), --builder docker|podman|buildah
-  shawsec push --project <slug> --version <version> [--branch-scan] [--file bom.cdx.json] [--name "Project name"] [--kind software|container|firmware|mobile|device]
+  shawsec push --asset <slug> --version <version> [--branch-scan] [--file bom.cdx.json] [--name "Display name"] [--kind software|container|firmware|mobile|device]
   shawsec version
 
-  --project is the project's slug, e.g. ledger-pos; the project is created on its first upload.
-  --product (and SHAWSEC_PRODUCT) still work but are deprecated: use --project.
+  --asset is the slug of the repository or container image in ShawSec, e.g. ledger-pos; it is created on its
+  first upload. --project and --product (SHAWSEC_PROJECT, SHAWSEC_PRODUCT) still work but are deprecated.
 
 Environment:
   SHAWSEC_TOKEN    CI token from ShawSec (Settings > CI tokens). Required for push.
-  SHAWSEC_PROJECT  default for --project
-  SHAWSEC_API_URL  API address (default https://api.shawsec.com)
+  SHAWSEC_ASSET    default for --asset
+  SHAWSEC_API_URL  API address (default ` + defaultAPI + `)
+
+In GitHub Actions, push also writes the step's outputs and a job summary (see shawsec/scan-action).
 
 Typical CI step:
-  shawsec sbom . -o bom.cdx.json && shawsec push --project ledger-pos --version "$GIT_TAG"
+  shawsec sbom . -o bom.cdx.json && shawsec push --asset ledger-pos --version "$GIT_TAG"
 `
+
+// defaultAPI is ShawSec's API; SHAWSEC_API_URL points the CLI elsewhere.
+const defaultAPI = "https://api.shawsec.ai"
 
 func main() { os.Exit(run(os.Args[1:])) }
 
@@ -82,8 +87,9 @@ func cmdSBOM(args []string) int {
 	image := fs.String("image", "", "scan a container image instead of a directory, e.g. ghcr.io/acme/app:1.2.0 or docker-archive:app.tar")
 	dockerfile := fs.String("dockerfile", "", "with --image: the Dockerfile the image was built from (names the base image).\n"+
 		"Alone: build this Dockerfile/Containerfile (or a folder holding one) and scan that image, for pipelines that build no image")
-	project := fs.String("project", os.Getenv("SHAWSEC_PROJECT"), "project slug (default: $SHAWSEC_PROJECT): with SHAWSEC_TOKEN, applies the project's scan policy from ShawSec")
-	product := fs.String("product", "", "deprecated: use --project")
+	asset := fs.String("asset", os.Getenv("SHAWSEC_ASSET"), "the repository's or container image's slug in ShawSec (default: $SHAWSEC_ASSET): with SHAWSEC_TOKEN, applies its scan policy")
+	project := fs.String("project", "", "deprecated: use --asset")
+	product := fs.String("product", "", "deprecated: use --asset")
 	buildCtx := fs.String("context", "", "build context for --dockerfile (default: the file's folder)")
 	builder := fs.String("builder", "", "force a builder for --dockerfile: docker, podman or buildah")
 	var buildArgs multiFlag
@@ -99,7 +105,7 @@ func cmdSBOM(args []string) int {
 		}
 		target.Path = fs.Arg(0)
 	}
-	pol := scanPolicy(projectRef(fs, *project, *product))
+	pol := scanPolicy(assetRef(fs, *asset, *project, *product))
 	if *image != "" {
 		// the image the pipeline built: scan it as it is, and read its Dockerfile only for the base image
 		hint := *dockerfile
@@ -109,7 +115,7 @@ func cmdSBOM(args []string) int {
 			hint, left = sbom.PickDockerfile(found, pol.Dockerfile, pol.IgnoreDockerfiles)
 			if hint == "" && len(left) > 1 {
 				fmt.Fprintf(os.Stderr, "note: %d Dockerfiles found (%s). Choose the one that ships in ShawSec\n"+
-					"(project settings > Container security) or pass --dockerfile, to name the image's base layers.\n",
+					"(its Settings > Container security in ShawSec) or pass --dockerfile, to name the image's base layers.\n",
 					len(left), strings.Join(left, ", "))
 			}
 		}
@@ -146,7 +152,7 @@ func cmdSBOM(args []string) int {
 	} else {
 		target.Exclude = pol.IgnorePaths
 		if len(pol.IgnorePaths) > 0 {
-			fmt.Fprintf(os.Stderr, "skipping %s (project scan policy)\n", strings.Join(pol.IgnorePaths, ", "))
+			fmt.Fprintf(os.Stderr, "skipping %s (scan policy)\n", strings.Join(pol.IgnorePaths, ", "))
 		}
 	}
 	used, err := sbom.Generate(target, *out, *tool)
@@ -179,27 +185,28 @@ func cmdSBOM(args []string) int {
 
 func cmdPush(args []string) int {
 	fs := flag.NewFlagSet("push", flag.ContinueOnError)
-	project := fs.String("project", os.Getenv("SHAWSEC_PROJECT"), "project slug, e.g. ledger-pos (created on its first upload; default: $SHAWSEC_PROJECT)")
-	product := fs.String("product", "", "deprecated: use --project")
+	asset := fs.String("asset", os.Getenv("SHAWSEC_ASSET"), "the repository's or container image's slug in ShawSec, e.g. ledger-pos (created on its first upload; default: $SHAWSEC_ASSET)")
+	project := fs.String("project", "", "deprecated: use --asset")
+	product := fs.String("product", "", "deprecated: use --asset")
 	ver := fs.String("version", "", "release version, e.g. v5.2.0")
 	file := fs.String("file", "bom.cdx.json", "SBOM file (CycloneDX or SPDX JSON)")
-	name := fs.String("name", "", "project display name (used when the project is created)")
-	kind := fs.String("kind", "", "optional: ShawSec detects what the project is from the SBOM (image: container, firmware build SBOM: firmware)")
-	secretsDir := fs.String("secrets-dir", ".", "source folder to check for secrets, when secret scanning is on for the project")
-	branchScan := fs.Bool("branch-scan", false, "with no --version (a push to a branch, not a tag): upload a scan of the branch instead of a release; ShawSec keeps it only for the project's watched branch, to confirm merged fixes")
-	gateWait := fs.Duration("gate-timeout", 10*time.Minute, "how long to wait for ShawSec's verdict when the project has a build gate")
+	name := fs.String("name", "", "display name, used when ShawSec creates it on its first upload")
+	kind := fs.String("kind", "", "optional: ShawSec detects what it is from the SBOM (image: container, firmware build SBOM: firmware)")
+	secretsDir := fs.String("secrets-dir", ".", "source folder to check for secrets, when secret scanning is on")
+	branchScan := fs.Bool("branch-scan", false, "with no --version (a push to a branch, not a tag): upload a scan of the branch instead of a release; ShawSec keeps it only for the watched branch, to confirm merged fixes")
+	gateWait := fs.Duration("gate-timeout", 10*time.Minute, "how long to wait for ShawSec's verdict when a build gate is on")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	token := os.Getenv("SHAWSEC_TOKEN")
 	api := os.Getenv("SHAWSEC_API_URL")
 	if api == "" {
-		api = "https://api.shawsec.com"
+		api = defaultAPI
 	}
-	ref := projectRef(fs, *project, *product)
+	ref := assetRef(fs, *asset, *project, *product)
 	var missing []string
 	if ref.Slug() == "" {
-		missing = append(missing, "--project")
+		missing = append(missing, "--asset")
 	}
 	if *ver == "" && !*branchScan {
 		missing = append(missing, "--version")
@@ -225,7 +232,7 @@ func cmdPush(args []string) int {
 			return 1
 		}
 		// a network hiccup: never block an upload because the policy is unreadable
-		fmt.Fprintln(os.Stderr, "note: could not read the project's CI policy; uploading without it:", polErr)
+		fmt.Fprintln(os.Stderr, "note: could not read the CI policy; uploading without it:", polErr)
 		pol = &client.CIPolicy{Scan: client.ScanPolicy{Gate: "off"}}
 	}
 	scan := scanSecrets(pol.SecretPolicy(), *secretsDir, *file)
@@ -248,6 +255,7 @@ func cmdPush(args []string) int {
 			return 1
 		}
 		fmt.Println(res.Detail)
+		writeGitHubOutputs(map[string]string{"asset": ref.Slug(), "status": res.Status, "gate": "off"})
 		return 0 // a branch scan never fails the build
 	}
 	var infra []byte
@@ -275,36 +283,45 @@ func cmdPush(args []string) int {
 	}
 	created := ""
 	if res.ProjectCreated {
-		created = " (new project)"
+		created = " (new in ShawSec)"
 	}
 	fmt.Printf("Uploaded %s %s%s. Release %s is %s; ShawSec will match it against exploited vulnerabilities.\n",
 		ref.Slug(), *ver, created, res.ReleaseID, res.Status)
+	report := ghReport{Asset: ref.Slug(), Version: *ver, ReleaseID: res.ReleaseID, Status: res.Status, Gate: "off"}
+	defer func() { writeGitHub(report) }()
 	if scan.blocking > 0 {
+		report.Gate, report.Secrets = "failed", scan.blocking
 		fmt.Fprintf(os.Stderr, "error: %d secret(s) found with no exception, and your scanning rules fail the build.\n"+
 			"Remove them (and rotate them: they are in your history), or add an exception in ShawSec\n"+
-			"in the project's settings (Projects > your project > Settings > Secret scanning).\n", scan.blocking)
+			"in its Settings > Secret scanning.\n", scan.blocking)
 		return 1
 	}
 	if pol.WaitsForGate() {
-		return waitForGate(c, res.ReleaseID, *gateWait)
+		code, verdict := waitForGate(c, res.ReleaseID, *gateWait)
+		report.Gate = verdict
+		if verdict == "passed" || verdict == "failed" { // a verdict means ShawSec processed the release
+			report.Status = "ready"
+		}
+		return code
 	}
 	return 0
 }
 
-// waitForGate waits for ShawSec to match the release, then fails the build if the project's gate says so.
-func waitForGate(c *client.Client, releaseID string, timeout time.Duration) int {
-	fmt.Fprintln(os.Stderr, "waiting for ShawSec's verdict (the project has a build gate)...")
+// waitForGate waits for ShawSec to match the release, then fails the build if the build gate says so. The verdict
+// is passed, failed, timeout or error (for the GitHub outputs).
+func waitForGate(c *client.Client, releaseID string, timeout time.Duration) (int, string) {
+	fmt.Fprintln(os.Stderr, "waiting for ShawSec's verdict (a build gate is on)...")
 	deadline := time.Now().Add(timeout)
 	for {
 		g, err := c.Gate(releaseID)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error: could not read the build gate:", err)
-			return 1
+			return 1, "error"
 		}
 		if g.Ready {
 			if g.Status == "failed" {
 				fmt.Fprintln(os.Stderr, "error: ShawSec could not process the SBOM; see the release in ShawSec")
-				return 1
+				return 1, "error"
 			}
 			if g.LicenseWarnings > 0 {
 				fmt.Fprintf(os.Stderr, "note: %d component(s) have a licence to review or that your scanning rules deny (reported only). See Licences in ShawSec.\n", g.LicenseWarnings)
@@ -314,7 +331,7 @@ func waitForGate(c *client.Client, releaseID string, timeout time.Duration) int 
 			}
 			if g.Passed {
 				fmt.Println("build gate passed")
-				return 0
+				return 0, "passed"
 			}
 			if len(g.Licenses) > 0 {
 				fmt.Fprintf(os.Stderr, "build gate failed: %d component(s) with a licence your scanning rules deny\n", len(g.Licenses))
@@ -328,10 +345,10 @@ func waitForGate(c *client.Client, releaseID string, timeout time.Duration) int 
 				for _, x := range g.Iac {
 					fmt.Fprintf(os.Stderr, "  %-8s %s:%d  %s\n", x.Severity, x.File, x.Line, x.Title)
 				}
-				fmt.Fprintln(os.Stderr, "Fix them, or switch the check off in Settings > Scanning (or the project's Settings > Security scanning).")
+				fmt.Fprintln(os.Stderr, "Fix them, or switch the check off in Settings > Scanning (or its own Settings > Security scanning).")
 			}
 			if len(g.Blocking) == 0 {
-				return 1
+				return 1, "failed"
 			}
 			fmt.Fprintf(os.Stderr, "build gate failed: %d finding(s) to fix\n", len(g.Blocking))
 			for _, f := range g.Blocking {
@@ -348,32 +365,43 @@ func waitForGate(c *client.Client, releaseID string, timeout time.Duration) int 
 				}
 				fmt.Fprintf(os.Stderr, "  %-18s %-8s%s  %s  (%s)\n", f.Name, sev, mark, f.Component, fix)
 			}
-			fmt.Fprintln(os.Stderr, "Fix them, or record a decision (not affected) in ShawSec. The gate is in Settings > Scanning, or the project's Settings > Security scanning.")
-			return 1
+			fmt.Fprintln(os.Stderr, "Fix them, or record a decision (not affected) in ShawSec. The gate is in Settings > Scanning, or its own Settings > Security scanning.")
+			return 1, "failed"
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintln(os.Stderr, "error: ShawSec did not finish matching in time; raise --gate-timeout or check the release in ShawSec")
-			return 1
+			return 1, "timeout"
 		}
 		time.Sleep(5 * time.Second)
 	}
 }
 
-// projectRef is the project to upload to, from --project, or from the deprecated --product (or SHAWSEC_PRODUCT,
-// read only when no --project flag is given). With --product, --project / SHAWSEC_PROJECT is the old sub-project
-// inside it; both are sent as the legacy fields and the server maps them to one project. Warns once on stderr.
-func projectRef(fs *flag.FlagSet, project, product string) client.Ref {
-	projectFlag := false
-	fs.Visit(func(f *flag.Flag) { projectFlag = projectFlag || f.Name == "project" })
-	from := "--product"
-	if product == "" && !projectFlag {
-		product, from = os.Getenv("SHAWSEC_PRODUCT"), "SHAWSEC_PRODUCT"
+// assetRef is the repository or container image to upload to: --asset (or SHAWSEC_ASSET). Without it, the
+// deprecated --project / SHAWSEC_PROJECT, or --product / SHAWSEC_PRODUCT (with --project as the old sub-project
+// inside it; the server maps the pair to one slug), still work and warn once on stderr.
+func assetRef(fs *flag.FlagSet, asset, project, product string) client.Ref {
+	if asset != "" {
+		return client.Ref{Project: asset}
 	}
-	if product == "" {
-		return client.Ref{Project: project}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	from := "--project"
+	if project == "" && !given["project"] {
+		project, from = os.Getenv("SHAWSEC_PROJECT"), "SHAWSEC_PROJECT"
+	}
+	if product == "" && !given["project"] {
+		product = os.Getenv("SHAWSEC_PRODUCT")
+	}
+	if product != "" {
+		from = "--product"
+		if !given["product"] {
+			from = "SHAWSEC_PRODUCT"
+		}
 	}
 	ref := client.Ref{Product: product, Project: project}
-	fmt.Fprintf(os.Stderr, "warning: %s is deprecated; this uploads to project %q, so use --project %s instead\n", from, ref.Slug(), ref.Slug())
+	if ref.Slug() != "" {
+		fmt.Fprintf(os.Stderr, "warning: %s is deprecated; this uploads to %q, so use --asset %s instead\n", from, ref.Slug(), ref.Slug())
+	}
 	return ref
 }
 
@@ -385,15 +413,15 @@ func scanPolicy(ref client.Ref) client.ScanPolicy {
 	}
 	api := os.Getenv("SHAWSEC_API_URL")
 	if api == "" {
-		api = "https://api.shawsec.com"
+		api = defaultAPI
 	}
 	if err := client.CheckURL(api); err != nil {
-		fmt.Fprintln(os.Stderr, "note: not reading the project's scan policy:", err)
+		fmt.Fprintln(os.Stderr, "note: not reading the scan policy:", err)
 		return client.ScanPolicy{}
 	}
 	pol, err := client.New(api, token).Policy(ref)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "note: could not read the project's scan policy; using the defaults:", err)
+		fmt.Fprintln(os.Stderr, "note: could not read the scan policy; using the defaults:", err)
 		return client.ScanPolicy{}
 	}
 	return pol.Scan

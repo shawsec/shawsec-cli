@@ -387,7 +387,7 @@ func (c *Client) PushBranch(in PushInput, target *Asset, branch string) (*Branch
 	if target == nil {
 		slug := in.Slug()
 		return &BranchResult{Status: "skipped", Branch: branch,
-			Detail: "No project " + slug + " yet: upload a release first (shawsec push --project " + slug + " --version)."}, nil
+			Detail: "Nothing named " + slug + " in ShawSec yet: upload a release first (shawsec push --asset " + slug + " --version)."}, nil
 	}
 	sbom, err := readSBOM(in.File)
 	if err != nil {

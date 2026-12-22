@@ -1,15 +1,18 @@
 # shawsec-cli
 
-Generate an SBOM for each release and send it to ShawSec, from any CI pipeline. Single static Go binary.
+The [ShawSec](https://shawsec.ai) command line: an SBOM of each release, sent to ShawSec from any CI pipeline, so you
+know what you ship and hear within minutes when part of it is exploited. Single static Go binary.
+
+On GitHub Actions, use [shawsec/scan-action](https://github.com/shawsec/scan-action).
 
 ## Commands
 ```bash
 shawsec sbom [path] -o bom.cdx.json     # uses syft, cdxgen or trivy if installed
-shawsec push --project ledger-pos --version v5.2.0 --file bom.cdx.json [--name "Ledger POS"]
+shawsec push --asset ledger-pos --version v5.2.0 --file bom.cdx.json [--name "Ledger POS"]
 shawsec version
 ```
 `push` needs `SHAWSEC_TOKEN` (create it in ShawSec under Settings > CI tokens). `SHAWSEC_API_URL` defaults to
-`https://api.shawsec.com`; for local development use `http://localhost:5004`. Plain `http://` is refused for any
+`https://api.shawsec.ai`; for local development use `http://localhost:5004`. Plain `http://` is refused for any
 other host, so the token is never sent unencrypted.
 
 **API:** the CLI calls ShawSec's resource API, `/api/v1`: `GET /api/v1/ci-policy` before it scans, then
@@ -20,7 +23,7 @@ when the connection drops or ShawSec is busy (429, 502, 503, 504), so a retried 
 the older `/v1` API, which ShawSec no longer serves (removed 2026-12-22): upgrade them.
 
 Branch scans: add `--branch-scan` and pass an empty `--version` on pushes to a branch (the CI templates do this).
-Tags upload a release; a push to the project's watched branch (set in ShawSec, default the repository's branch or
+Tags upload a release; a push to the watched branch (set in ShawSec, default the repository's branch or
 `main`) uploads a branch scan instead. It is not a release: it never shows in reports or VEX, and only confirms that
 a merged fix removed the vulnerability before the next release ships it. Pushes to other branches are ignored, and a
 branch scan never fails the build.
@@ -33,7 +36,7 @@ and pass it with `--file`. CycloneDX and SPDX JSON are accepted.
 - **Container images (the usual case):** scan the image your pipeline already built, after the build step:
   `--image app:1.2` (Docker, Podman, containerd, then registry), `--image registry:...`, `docker-archive:`,
   `oci-archive:`, `oci-dir:`, `singularity:`. Add `--dockerfile Dockerfile.prod` to name the Dockerfile it was built
-  from: nothing is built, it only tells base-image layers from your own. Without it, the CLI uses the project's
+  from: nothing is built, it only tells base-image layers from your own. Without it, the CLI uses its
   scan policy, or the only Dockerfile in the repository.
 - **No image in the pipeline:** `shawsec sbom --dockerfile Containerfile` (alone) builds the image with docker, podman
   or buildah, scans it and removes it. The image, not the file, says which package versions were installed.
@@ -55,7 +58,7 @@ Stripped and multi-stage images (tested):
   `Cargo.lock` but no crates in the image.
 - **Gradle projects need dependency locking** (`dependencyLocking { lockAllConfigurations() }`, then
   `./gradlew dependencies --write-locks`); `shawsec sbom` warns when it sees a Gradle build without a lock file.
-- Compiled mobile apps (APK, AAB, IPA) cannot be scanned for libraries: scan the project source instead.
+- Compiled mobile apps (APK, AAB, IPA) cannot be scanned for libraries: scan the source instead.
 - **Deleting the OS package database** (`rm -rf /var/lib/dpkg`, `/lib/apk/db`, `/var/lib/rpm`) hides OS packages; only a
   few well-known binaries (busybox, curl, openssl and others) are still recognised and matched through NVD by CPE, but
   without the distro's backported fixes, so expect false alarms. Keep the database.
@@ -64,42 +67,45 @@ OS packages in images are matched per distro release: Alpine, Wolfi/Chainguard, 
 Rocky Linux, AlmaLinux, SUSE Linux Enterprise, openSUSE Leap and Tumbleweed.
 
 ## Scan policy and build gate
-Set in ShawSec and read by the CLI with `SHAWSEC_TOKEN`: the Dockerfile in the project's Settings > Container security; the
-paths to skip and the build gate in Settings > Scanning, which a project can override in its Settings > Security scanning:
+Set in ShawSec and read by the CLI with `SHAWSEC_TOKEN`: the Dockerfile in the repository's Settings > Container
+security; the paths to skip and the build gate in Settings > Scanning, which a repository or container image can
+override in its own Settings > Security scanning:
 - **Dockerfile**: a path from the repository root such as `backend/Dockerfile` (a folder means its Dockerfile).
   Without one, `Dockerfile` at the root is used, or the only Dockerfile found. The build context is the Dockerfile's
   folder; ShawSec only reads the base image, nothing is built. For a repository that ships several images, give each
   `push` its own `--dockerfile`.
-- **Paths to skip** (`test/**`, `examples/`): `sbom` skips them in source scans when `--project` (or `SHAWSEC_PROJECT`)
+- **Paths to skip** (`test/**`, `examples/`): `sbom` skips them in source scans when `--asset` (or `SHAWSEC_ASSET`)
   is set.
 - **Build gate:** `off`, `exploited` (fail on actively exploited vulnerabilities) or `critical_fixable` (also critical
   ones with a fixed version). With a gate, `push` waits for ShawSec's verdict (`--gate-timeout`, default 10m) and
-  exits 1 listing what to fix.
+  exits 1 listing what to fix. In GitHub Actions it also writes the step's outputs (`asset`, `version`,
+  `release-id`, `status`, `gate`: off, passed, failed, timeout or error) and a job summary.
 
-The project kind (software, container, firmware) is detected from each upload; `--kind` is optional.
+The kind (software, container, firmware) is detected from each upload; `--kind` is optional.
 
 ## CI templates
 Every template does the same two steps on a release tag: generate an SBOM with [Syft](https://github.com/anchore/syft),
-then `shawsec push` it. Each also keeps the SBOM as a build artifact (CRA evidence). Firmware builds pass the SBOM
+then `shawsec push` it. Each also keeps the SBOM as a build artifact (release evidence). Firmware builds pass the SBOM
 from their build system instead (Yocto `create-spdx`, Zephyr `west spdx`, esp-idf-sbom).
 
 | CI | File | How it runs |
 |---|---|---|
-| GitHub Actions | `ci/github-action/action.yml` | [`anchore/sbom-action`](https://github.com/anchore/sbom-action) (pinned by commit) + CLI binary. Linux, macOS and Windows runners; can attach the SBOM to the GitHub release |
+| GitHub Actions | [shawsec/scan-action](https://github.com/shawsec/scan-action) | its own repository and Marketplace listing; Linux, macOS and Windows runners |
 | GitLab CI | `ci/gitlab/shawsec.gitlab-ci.yml` | `ghcr.io/shawsec/cli` image |
 | Bitbucket Pipelines | `ci/bitbucket/bitbucket-pipelines.yml` | `ghcr.io/shawsec/cli` image |
 | CircleCI | `ci/circleci/config.yml` | `ghcr.io/shawsec/cli` image |
 | Jenkins | `ci/jenkins/vars/shawsec.groovy` (shared library, built with `make jenkins-library`) | installs CLI + Syft on the agent, or the image with `useDocker: true` |
 | Azure DevOps | `ci/azure-devops/shawsec.yml` (step template) | installs CLI + Syft on Linux/macOS agents |
-| Anything else | `ci/install.sh --with-syft`, or `docker run ghcr.io/shawsec/cli:0.2.0` | |
+| Anything else | `ci/install.sh --with-syft`, or `docker run ghcr.io/shawsec/cli:0.3.0` | |
 
 Supply chain: third-party actions are pinned by commit SHA, Syft and the CLI are pinned to versions and checked
 against their published SHA-256 checksums (`ci/install.sh`, `Dockerfile`), and nothing pipes a remote script into a shell.
 
 ## Release
-`make release VERSION=v0.2.0` builds `dist/shawsec-<os>-<arch>` plus `dist/checksums.txt`; upload all of them to the
-GitHub release `v0.2.0`. `make image VERSION=v0.2.0` builds `ghcr.io/shawsec/cli:0.2.0`. When bumping versions, update
-the defaults in `ci/install.sh` and the image tags in the templates.
+`make release VERSION=v0.3.0` builds `dist/shawsec-<os>-<arch>` plus `dist/checksums.txt`; upload all of them to the
+GitHub release `v0.3.0` (releases are immutable). `make image VERSION=v0.3.0` builds `ghcr.io/shawsec/cli:0.3.0`. When
+bumping versions, update the defaults in `ci/install.sh`, the image tags in the templates and `cli-version` in
+shawsec/scan-action.
 
 ## Develop
 ```bash
@@ -111,18 +117,18 @@ make image     # Docker image with syft included
 
 ## Secret scanning
 
-If your plan includes secret scanning and it is turned on for the project (ShawSec: Settings > Scanning, or
-the project's Settings > Security scanning), `shawsec push` first checks `--secrets-dir` (default `.`) for passwords, keys and
+If your plan includes secret scanning and it is turned on (ShawSec: Settings > Scanning, or a repository's or
+container image's own Settings > Security scanning), `shawsec push` first checks `--secrets-dir` (default `.`) for passwords, keys and
 tokens. Secret values never leave CI: ShawSec receives the rule, file, line, a masked preview and a
 fingerprint, plus, by default, up to 5 lines of code on each side of the secret (every secret found in the file
 masked, private-key blocks blanked) to help whoever fixes it. Set `SHAWSEC_SECRET_CODE=off` to send no code. Placeholders (`changeme`, `${VAR}`, `<token>`) and low-randomness test values are ignored.
 Exceptions (file patterns such as `.env.ci` or `tests/*`, a kind of secret, or one specific secret) are
-managed per project in ShawSec. With "Fail the build", `push` uploads the SBOM and then exits 1 if a secret without
+managed in ShawSec. With "Fail the build", `push` uploads the SBOM and then exits 1 if a secret without
 an exception was found.
 
 ## Licences and infrastructure as code
 
-Both are set for the organization in ShawSec (Settings > Scanning), and a project can override them in its own Settings > Security scanning: each off, report only or fail the build.
+Both are set for the organization in ShawSec (Settings > Scanning), and a repository or container image can override them in its own Settings > Security scanning: each off, report only or fail the build.
 
 - **Licences**: ShawSec reads each component's licence from the SBOM and judges it by your scanning rules (licences or whole
   categories, such as strong copyleft, denied or to review; single packages allowed with a reason). With "Fail the
@@ -139,17 +145,15 @@ Both are set for the organization in ShawSec (Settings > Scanning), and a projec
 `.fsproj`, `.vbproj`, `Directory.Packages.props` and `packages.config`. For full transitive coverage,
 set `RestorePackagesWithLockFile` to `true`.
 
-## Projects
+## Repositories and container images
 
-A project is one codebase or build: firmware, a mobile app, a cloud API. Push each from its own pipeline with
-`--project` (or `SHAWSEC_PROJECT`) set to its slug; `--name` sets the display name when it is new:
+Each repository or container image you ship is an asset in ShawSec. Push each from its own pipeline with `--asset`
+(or `SHAWSEC_ASSET`) set to its slug; `--name` sets the display name when it is new. It is created on its first upload:
 
-    shawsec push --project ledger-pos-firmware    --version 5.2.0 --file bom.cdx.json --name "Ledger POS firmware"
-    shawsec push --project ledger-pos-android-app --version 3.1.0 --file bom.cdx.json
+    shawsec push --asset ledger-pos-firmware    --version 5.2.0 --file bom.cdx.json --name "Ledger POS firmware"
+    shawsec push --asset ledger-pos-android-app --version 3.1.0 --file bom.cdx.json
 
-A project is created on its first upload.
-
-`--product` (and `SHAWSEC_PRODUCT`), from when projects sat inside products, still work but are deprecated and
-print a warning. The server maps them to one project: `--product ledger-pos` alone (or with `--project main`) uploads
-to `ledger-pos`, and `--product ledger-pos --project firmware` to `ledger-pos-firmware`. Switch to `--project` with
-that slug.
+`--project` and `--product` (and `SHAWSEC_PROJECT`, `SHAWSEC_PRODUCT`) from older versions still work but are
+deprecated and print a warning. ShawSec maps them to one slug: `--product ledger-pos` alone (or with `--project main`)
+uploads to `ledger-pos`, and `--product ledger-pos --project firmware` to `ledger-pos-firmware`. Switch to `--asset`
+with that slug.

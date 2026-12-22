@@ -1,4 +1,4 @@
-# ShawSec SBOM for Azure DevOps Pipelines (step template).
+# ShawSec for Azure DevOps Pipelines (step template).
 #
 # In your azure-pipelines.yml:
 #   resources:
@@ -6,21 +6,24 @@
 #       - repository: shawsec
 #         type: github
 #         name: shawsec/shawsec-cli
-#         ref: refs/tags/v0.2.0
+#         ref: refs/tags/v0.3.0
 #         endpoint: github   # a GitHub service connection
 #   steps:
 #     - template: ci/azure-devops/shawsec.yml@shawsec
 #       parameters:
-#         project: ledger-pos
+#         asset: ledger-pos
 # Add SHAWSEC_TOKEN as a secret pipeline variable. Linux and macOS agents.
 parameters:
-  - name: project   # the project slug, e.g. ledger-pos (created on its first upload)
+  - name: asset     # its slug in ShawSec, e.g. ledger-pos (created on its first upload)
     type: string
     default: ""
-  - name: name      # optional: display name for a new project
+  - name: name      # optional: display name when it is new
     type: string
     default: ""
-  - name: product   # deprecated: use project. Given, project is the old sub-project inside it
+  - name: project   # deprecated: use asset
+    type: string
+    default: ""
+  - name: product   # deprecated: use asset. Given, project is the old sub-project inside it
     type: string
     default: ""
   - name: version        # empty: the tag on a tag build; on a branch build, a branch scan (not a release)
@@ -44,10 +47,10 @@ parameters:
     default: ""
   - name: apiUrl
     type: string
-    default: https://api.shawsec.com
+    default: https://api.shawsec.ai
   - name: cliVersion
     type: string
-    default: v0.2.0
+    default: v0.3.0
 
 steps:
   - bash: |
@@ -70,15 +73,16 @@ steps:
       elif [ -z "$SHAWSEC_SBOM_FILE" ]; then shawsec sbom "$SHAWSEC_PATH" -o "$file"; fi
       release="$SHAWSEC_RELEASE"
       case "$BUILD_SOURCEBRANCH" in refs/tags/*) release="${release:-$BUILD_SOURCEBRANCHNAME}" ;; esac
-      # the project comes from SHAWSEC_PROJECT (or the deprecated SHAWSEC_PRODUCT, mapped by ShawSec)
-      shawsec push --version "$release" --branch-scan ${SHAWSEC_KIND:+--kind "$SHAWSEC_KIND"} ${SHAWSEC_PROJECT_NAME:+--name "$SHAWSEC_PROJECT_NAME"} --file "$file"
+      # it comes from SHAWSEC_ASSET (or the deprecated SHAWSEC_PROJECT / SHAWSEC_PRODUCT, mapped by ShawSec)
+      shawsec push --version "$release" --branch-scan ${SHAWSEC_KIND:+--kind "$SHAWSEC_KIND"} ${SHAWSEC_NAME:+--name "$SHAWSEC_NAME"} --file "$file"
     displayName: Generate and upload SBOM
     env:
       SHAWSEC_TOKEN: $(SHAWSEC_TOKEN)   # secret variables must be mapped explicitly
       SHAWSEC_API_URL: ${{ parameters.apiUrl }}
       SHAWSEC_PRODUCT: ${{ parameters.product }}
+      SHAWSEC_ASSET: ${{ parameters.asset }}
       SHAWSEC_PROJECT: ${{ parameters.project }}
-      SHAWSEC_PROJECT_NAME: ${{ parameters.name }}
+      SHAWSEC_NAME: ${{ parameters.name }}
       SHAWSEC_RELEASE: ${{ parameters.version }}
       SHAWSEC_KIND: ${{ parameters.kind }}
       SHAWSEC_PATH: ${{ parameters.path }}
@@ -89,4 +93,4 @@ steps:
   - publish: $(Build.ArtifactStagingDirectory)/bom.cdx.json
     artifact: sbom
     condition: and(succeeded(), eq('${{ parameters.sbomFile }}', ''))
-    displayName: Keep SBOM as CRA evidence
+    displayName: Keep the SBOM as evidence

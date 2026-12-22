@@ -1,13 +1,13 @@
-# ShawSec SBOM for Bitbucket Pipelines: add this step to your bitbucket-pipelines.yml.
-# Set SHAWSEC_TOKEN as a secured repository variable, and SHAWSEC_PROJECT to your project slug (created on its
-# first upload). The CLI reads SHAWSEC_PROJECT; a deprecated SHAWSEC_PRODUCT still works, with a warning.
-# Tags upload a release; pushes to main (the branch ShawSec watches for the project) upload a branch scan that
+# ShawSec for Bitbucket Pipelines: add this step to your bitbucket-pipelines.yml.
+# Set SHAWSEC_TOKEN as a secured repository variable, and SHAWSEC_ASSET to its slug in ShawSec (created on its
+# first upload). The deprecated SHAWSEC_PROJECT and SHAWSEC_PRODUCT still work, with a warning.
+# Tags upload a release; pushes to main (the branch ShawSec watches) upload a branch scan that
 # confirms merged fixes. It is not a release.
 definitions:
   steps:
     - step: &shawsec
-        name: ShawSec SBOM
-        image: ghcr.io/shawsec/cli:0.2.0
+        name: ShawSec
+        image: ghcr.io/shawsec/cli:0.3.0
         script:
           - shawsec sbom . -o bom.cdx.json
           - shawsec push --version "${BITBUCKET_TAG:-}" --branch-scan --file bom.cdx.json

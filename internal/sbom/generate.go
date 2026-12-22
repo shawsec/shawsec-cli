@@ -108,7 +108,7 @@ func Generate(target Target, out, prefer string) (string, error) {
 			if f, err := os.CreateTemp("", "shawsec-files-*.json"); err == nil {
 				listing = f.Name()
 				_ = f.Close()
-				defer os.Remove(listing)
+				defer func() { _ = os.Remove(listing) }() // a leftover temp file is harmless
 				args = append(args, "-o", "syft-json="+listing)
 			}
 		}

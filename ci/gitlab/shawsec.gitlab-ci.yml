@@ -1,29 +1,29 @@
-# ShawSec SBOM for GitLab CI.
+# ShawSec for GitLab CI: an SBOM of each release, uploaded to ShawSec.
 # Include it in your .gitlab-ci.yml (pin to a tag or commit):
 #   include:
-#     - remote: https://raw.githubusercontent.com/shawsec/shawsec-cli/v0.2.0/ci/gitlab/shawsec.gitlab-ci.yml
+#     - remote: https://raw.githubusercontent.com/shawsec/shawsec-cli/v0.3.0/ci/gitlab/shawsec.gitlab-ci.yml
 #   variables:
-#     SHAWSEC_PROJECT: ledger-pos    # the project slug (created on its first upload)
-#     SHAWSEC_PROJECT_NAME: "Ledger POS"   # optional: display name for a new project
+#     SHAWSEC_ASSET: ledger-pos      # its slug in ShawSec (created on its first upload)
+#     SHAWSEC_NAME: "Ledger POS"     # optional: display name when it is new
 # Set SHAWSEC_TOKEN as a masked, protected CI/CD variable.
 # Container image: run after your build job pushes the image, and set SHAWSEC_IMAGE (e.g. $CI_REGISTRY_IMAGE:$CI_COMMIT_TAG);
 # it is pulled from the registry with the job's registry credentials. Which Dockerfile ships, paths to skip and
-# the build gate come from the project's Scan policy in ShawSec.
+# the build gate come from its scan policy in ShawSec.
 # Runs on tags (a release) and on pushes to the watched branch (a branch scan that confirms merged fixes; not a
-# release). The watched branch is SHAWSEC_WATCH_BRANCH, else the default branch: keep it the same as the project's
+# release). The watched branch is SHAWSEC_WATCH_BRANCH, else the default branch: keep it the same as its
 # setting in ShawSec.
 # Firmware: set SHAWSEC_SBOM_FILE to the SBOM your build produces (Yocto create-spdx, Zephyr west spdx).
 shawsec-sbom:
   stage: deploy
   image:
-    name: ghcr.io/shawsec/cli:0.2.0
+    name: ghcr.io/shawsec/cli:0.3.0
     entrypoint: [""]
   rules:
     - if: $CI_COMMIT_TAG
     - if: $SHAWSEC_WATCH_BRANCH && $CI_COMMIT_BRANCH == $SHAWSEC_WATCH_BRANCH
     - if: $SHAWSEC_WATCH_BRANCH == null && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
-    SHAWSEC_API_URL: https://api.shawsec.com
+    SHAWSEC_API_URL: https://api.shawsec.ai
     SHAWSEC_PATH: .
     SHAWSEC_SBOM_FILE: ""
     SHAWSEC_IMAGE: ""
@@ -38,10 +38,10 @@ shawsec-sbom:
       elif [ -z "$SHAWSEC_SBOM_FILE" ]; then
         shawsec sbom "$SHAWSEC_PATH" -o "$file"
       fi
-      # --project comes from SHAWSEC_PROJECT (a deprecated SHAWSEC_PRODUCT still works, with a warning)
-      shawsec push --version "${CI_COMMIT_TAG:-}" --branch-scan ${SHAWSEC_KIND:+--kind "$SHAWSEC_KIND"} ${SHAWSEC_PROJECT_NAME:+--name "$SHAWSEC_PROJECT_NAME"} --file "$file"
+      # --asset comes from SHAWSEC_ASSET (the deprecated SHAWSEC_PROJECT and SHAWSEC_PRODUCT still work, with a warning)
+      shawsec push --version "${CI_COMMIT_TAG:-}" --branch-scan ${SHAWSEC_KIND:+--kind "$SHAWSEC_KIND"} ${SHAWSEC_NAME:+--name "$SHAWSEC_NAME"} --file "$file"
       [ "$file" = bom.cdx.json ] || cp "$file" bom.cdx.json
   artifacts:
     name: "sbom-${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     paths: [bom.cdx.json]
-    expire_in: never   # keep every release's SBOM as CRA evidence
+    expire_in: never   # keep every release's SBOM as evidence

@@ -417,7 +417,7 @@ func TestPushBranch(t *testing.T) {
 
 	res, err = c.PushBranch(in, nil, "main")
 	if err != nil || res.Status != "skipped" ||
-		res.Detail != "No project ledger-pos yet: upload a release first (shawsec push --project ledger-pos --version)." {
+		res.Detail != "Nothing named ledger-pos in ShawSec yet: upload a release first (shawsec push --asset ledger-pos --version)." {
 		t.Errorf("no project: %+v %v", res, err)
 	}
 	if len(api.seen()) != 2 {
