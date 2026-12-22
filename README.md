@@ -16,8 +16,8 @@ other host, so the token is never sent unencrypted.
 `POST /api/v1/evidence` for a release (`POST /api/v1/scans` for a branch scan), and `GET /api/v1/releases/{id}/gate`
 while it waits for the build gate. Uploads carry an `Idempotency-Key`, and the CLI retries them with the same key
 when the connection drops or ShawSec is busy (429, 502, 503, 504), so a retried upload is recorded once. A
-`Warning` header from the API is printed on stderr (`Warning: …`), as kubectl does. CLI versions before this one call
-the older `/v1` API, which keeps working for them; upgrade when a `Warning` tells you to.
+`Warning` header from the API is printed on stderr (`Warning: …`), as kubectl does. CLI versions before this one called
+the older `/v1` API, which ShawSec no longer serves (removed 2026-12-22): upgrade them.
 
 Branch scans: add `--branch-scan` and pass an empty `--version` on pushes to a branch (the CI templates do this).
 Tags upload a release; a push to the project's watched branch (set in ShawSec, default the repository's branch or

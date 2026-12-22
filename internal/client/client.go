@@ -1,5 +1,5 @@
 // Package client talks to the ShawSec API, /api/v1 (docs: API-STANDARD.md in the backend). CLIs before this one
-// call /v1, which keeps working for them.
+// called the old /v1 API, which is gone.
 package client
 
 import (
