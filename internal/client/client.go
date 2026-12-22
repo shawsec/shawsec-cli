@@ -298,6 +298,16 @@ type CIPolicy struct {
 	Secrets     SecretRules `json:"secrets"`
 	LicenseMode string      `json:"license_mode"` // off | warn | fail
 	IacMode     string      `json:"iac_mode"`     // off | warn | fail: not off sends the infrastructure-as-code files
+	Plan        *Plan       `json:"plan"`         // nil: an API without it
+}
+
+// Plan is which optional scans the organization's plan includes. SAST never runs in CI: it comes from connecting
+// the repository in ShawSec.
+type Plan struct {
+	Secrets  bool `json:"secrets"`
+	Licenses bool `json:"licenses"`
+	Iac      bool `json:"iac"`
+	Sast     bool `json:"sast"`
 }
 
 // WaitsForGate is whether the build waits for ShawSec's verdict: a vulnerability gate, or licences or

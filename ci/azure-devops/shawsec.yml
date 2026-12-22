@@ -6,7 +6,7 @@
 #       - repository: shawsec
 #         type: github
 #         name: shawsec/shawsec-cli
-#         ref: refs/tags/v0.3.0
+#         ref: refs/tags/v0.3.1
 #         endpoint: github   # a GitHub service connection
 #   steps:
 #     - template: ci/azure-devops/shawsec.yml@shawsec
@@ -50,7 +50,7 @@ parameters:
     default: https://api.shawsec.ai
   - name: cliVersion
     type: string
-    default: v0.3.0
+    default: v0.3.1
 
 steps:
   - bash: |

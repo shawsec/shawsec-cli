@@ -235,6 +235,11 @@ func cmdPush(args []string) int {
 		fmt.Fprintln(os.Stderr, "note: could not read the CI policy; uploading without it:", polErr)
 		pol = &client.CIPolicy{Scan: client.ScanPolicy{Gate: "off"}}
 	}
+	if polErr == nil {
+		for _, line := range scanSummary(*pol) {
+			fmt.Fprintln(os.Stderr, line)
+		}
+	}
 	scan := scanSecrets(pol.SecretPolicy(), *secretsDir, *file)
 	if scan.failed {
 		return 1

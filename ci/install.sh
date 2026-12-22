@@ -12,7 +12,7 @@
 # Prints the install directory on the last line; add it to PATH.
 set -eu
 
-SHAWSEC_VERSION="${SHAWSEC_VERSION:-v0.3.0}"
+SHAWSEC_VERSION="${SHAWSEC_VERSION:-v0.3.1}"
 SYFT_VERSION="${SYFT_VERSION:-v1.57.2}"
 DIR="${SHAWSEC_INSTALL_DIR:-$HOME/.shawsec/bin}"
 BASE="${SHAWSEC_DOWNLOAD_URL:-https://github.com/shawsec/shawsec-cli/releases/download/$SHAWSEC_VERSION}"
@@ -70,7 +70,11 @@ if [ "$WITH_SYFT" = 1 ]; then
   fetch "$sbase/$sfile" "$tmp/$sfile"
   fetch "$sbase/syft_${v}_checksums.txt" "$tmp/syft-checksums.txt"
   verify "$tmp/$sfile" "$sfile" "$tmp/syft-checksums.txt"
-  if [ "$os" = windows ]; then (cd "$tmp" && unzip -q "$sfile" syft.exe); else tar -xzf "$tmp/$sfile" -C "$tmp" syft; fi
+  if [ "$os" = windows ]; then
+    # Git Bash on Windows runners has no unzip: PowerShell's Expand-Archive instead
+    if command -v unzip >/dev/null 2>&1; then (cd "$tmp" && unzip -q "$sfile" syft.exe)
+    else powershell.exe -NoProfile -Command "Expand-Archive -Force -Path '$(cygpath -w "$tmp/$sfile")' -DestinationPath '$(cygpath -w "$tmp")'"; fi
+  else tar -xzf "$tmp/$sfile" -C "$tmp" syft; fi
   mv "$tmp/syft$ext" "$DIR/syft$ext"
   chmod +x "$DIR/syft$ext"
 fi
