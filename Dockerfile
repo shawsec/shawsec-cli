@@ -17,5 +17,7 @@ RUN apk add --no-cache ca-certificates curl git openssh-client \
  && cd /tmp && curl -fsSLO "$base/$f" && curl -fsSL "$base/syft_${SYFT_VERSION}_checksums.txt" -o sums.txt \
  && grep " $f\$" sums.txt | sha256sum -c - \
  && tar -xzf "$f" -C /usr/local/bin syft && rm -f /tmp/*
+LABEL org.opencontainers.image.source="https://github.com/shawsec/shawsec-cli" \
+      org.opencontainers.image.description="ShawSec CLI with syft, for CI pipelines"
 COPY --from=build /shawsec /usr/local/bin/shawsec
 ENTRYPOINT ["shawsec"]

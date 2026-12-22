@@ -1,0 +1,45 @@
+# A version tag (v1.2.3) makes the release: the binaries and checksums ci/install.sh downloads, attached to a GitHub
+# release (immutable once published), and the CI image ghcr.io/shawsec/cli:<version> the templates use.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # the GitHub release
+      packages: write   # ghcr.io/shawsec/cli
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go vet ./... && go test -count=1 ./...
+      - name: Build the binaries
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: make release VERSION="$VERSION"
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        # draft first, assets attached, then published: an immutable release locks with every asset in place
+        run: |
+          gh release create "$VERSION" --draft --verify-tag --title "$VERSION" --generate-notes dist/shawsec-* dist/checksums.txt
+          gh release edit "$VERSION" --draft=false --latest
+      - name: Build and push the CI image
+        env:
+          VERSION: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          tag="ghcr.io/shawsec/cli:${VERSION#v}"
+          docker build --build-arg VERSION="$VERSION" -t "$tag" .
+          docker push "$tag"
