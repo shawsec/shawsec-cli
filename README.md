@@ -1,7 +1,9 @@
 # shawsec-cli
 
-The [ShawSec](https://shawsec.ai) command line: an SBOM of each release, sent to ShawSec from any CI pipeline, so you
-know what you ship and hear within minutes when part of it is exploited. Single static Go binary.
+The [ShawSec](https://shawsec.ai) command line for any CI pipeline: for each release it scans dependencies and OS
+packages (SCA, through an SBOM), licences, secrets and infrastructure as code, and sends the results to ShawSec, so you
+know what you ship and hear within minutes when part of it is exploited. Secret values never leave your runner.
+Single static Go binary.
 
 On GitHub Actions, use [shawsec/scan-action](https://github.com/shawsec/scan-action).
 
