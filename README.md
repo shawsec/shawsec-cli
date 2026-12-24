@@ -33,6 +33,26 @@ branch scan never fails the build.
 Firmware: generate the SBOM with your build system (Yocto `create-spdx`, Zephyr `west spdx`, `esp-idf-sbom`)
 and pass it with `--file`. CycloneDX and SPDX JSON are accepted.
 
+## Teelo AI in your editor and AI agents
+
+Sign in as yourself (not a CI token) and use Teelo AI and ShawSec's data from VS Code, Claude, Cursor or any
+MCP client:
+
+```sh
+shawsec login            # approve the code in ShawSec; the sign-in is saved in your config folder (0600)
+shawsec whoami
+claude mcp add shawsec -- shawsec mcp   # Claude Code; other clients run the command "shawsec mcp" over stdio
+shawsec logout
+```
+
+`shawsec mcp` gives Teelo AI's read-only look-ups (findings, packages, SBOMs, secrets, code issues, fixes,
+Kubernetes workloads, runtime incidents) and `ask_teelo`. Changes Teelo AI proposes wait for approval in ShawSec.
+A sign-in can call only Teelo AI and these look-ups; see and end your sign-ins in Settings > Profile. An editor that
+cannot run `shawsec login` can put the sign-in's token in `SHAWSEC_TOKEN`.
+
+The Claude skill in [`skills/shawsec`](skills/shawsec/SKILL.md) tells Claude when and how to use it: copy the folder
+to `~/.claude/skills/`.
+
 ## What can be scanned
 - **Source code:** `shawsec sbom .` (npm, Maven, Gradle, PyPI, Go, NuGet, Cargo, Composer…)
 - **Container images (the usual case):** scan the image your pipeline already built, after the build step:

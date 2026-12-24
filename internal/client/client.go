@@ -478,7 +478,9 @@ func (c *Client) once(method, path string, payload []byte, key string) ([]byte, 
 	if err != nil {
 		return nil, false, 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if c.Token != "" { // a sign-in starts without one
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "shawsec-cli")
 	if payload != nil {

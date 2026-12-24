@@ -1,4 +1,5 @@
-// shawsec: generate SBOMs and send them to ShawSec from any CI pipeline.
+// shawsec: generate SBOMs and send them to ShawSec from any CI pipeline; sign in as yourself to use Teelo AI from
+// an editor or an AI agent (shawsec mcp).
 package main
 
 import (
@@ -39,6 +40,13 @@ Usage:
   shawsec push --asset <slug> --version <version> [--branch-scan] [--file bom.cdx.json] [--name "Display name"] [--kind software|container|firmware|mobile|device]
   shawsec version
 
+  shawsec login [--no-browser] [--name "my laptop"]
+                        sign in as yourself: approve the code in ShawSec (browser). Kept in your config folder.
+  shawsec whoami        who you are signed in as
+  shawsec logout        end this sign-in
+  shawsec mcp           an MCP server for VS Code, Claude, Cursor and other AI agents: Teelo AI and its
+                        read-only look-ups, as you. Changes it proposes wait for approval in ShawSec.
+
   --asset is the slug of the repository or container image in ShawSec, e.g. ledger-pos; it is created on its
   first upload. --project and --product (SHAWSEC_PROJECT, SHAWSEC_PRODUCT) still work but are deprecated.
 
@@ -68,6 +76,14 @@ func run(args []string) int {
 		return cmdSBOM(args[1:])
 	case "push":
 		return cmdPush(args[1:])
+	case "login":
+		return cmdLogin(args[1:])
+	case "logout":
+		return cmdLogout(args[1:])
+	case "whoami":
+		return cmdWhoami(args[1:])
+	case "mcp":
+		return cmdMCP(args[1:])
 	case "version", "--version", "-v":
 		fmt.Println("shawsec", version)
 		return 0
