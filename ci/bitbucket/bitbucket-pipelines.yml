@@ -7,7 +7,7 @@ definitions:
   steps:
     - step: &shawsec
         name: ShawSec
-        image: ghcr.io/shawsec/cli:0.3.1
+        image: ghcr.io/shawsec/cli:0.4.0
         script:
           - shawsec sbom . -o bom.cdx.json
           - shawsec push --version "${BITBUCKET_TAG:-}" --branch-scan --file bom.cdx.json

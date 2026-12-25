@@ -118,14 +118,14 @@ from their build system instead (Yocto `create-spdx`, Zephyr `west spdx`, esp-id
 | CircleCI | `ci/circleci/config.yml` | `ghcr.io/shawsec/cli` image |
 | Jenkins | `ci/jenkins/vars/shawsec.groovy` (shared library, built with `make jenkins-library`) | installs CLI + Syft on the agent, or the image with `useDocker: true` |
 | Azure DevOps | `ci/azure-devops/shawsec.yml` (step template) | installs CLI + Syft on Linux/macOS agents |
-| Anything else | `ci/install.sh --with-syft`, or `docker run ghcr.io/shawsec/cli:0.3.1` | |
+| Anything else | `ci/install.sh --with-syft`, or `docker run ghcr.io/shawsec/cli:0.4.0` | |
 
 Supply chain: third-party actions are pinned by commit SHA, Syft and the CLI are pinned to versions and checked
 against their published SHA-256 checksums (`ci/install.sh`, `Dockerfile`), and nothing pipes a remote script into a shell.
 
 ## Release
-`make release VERSION=v0.3.1` builds `dist/shawsec-<os>-<arch>` plus `dist/checksums.txt`; upload all of them to the
-GitHub release `v0.3.1` (releases are immutable). `make image VERSION=v0.3.1` builds `ghcr.io/shawsec/cli:0.3.1`. When
+`make release VERSION=v0.4.0` builds `dist/shawsec-<os>-<arch>` plus `dist/checksums.txt`; upload all of them to the
+GitHub release `v0.4.0` (releases are immutable). `make image VERSION=v0.4.0` builds `ghcr.io/shawsec/cli:0.4.0`. When
 bumping versions, update the defaults in `ci/install.sh`, the image tags in the templates and `cli-version` in
 shawsec/scan-action.
 
