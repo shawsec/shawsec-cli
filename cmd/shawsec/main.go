@@ -51,7 +51,7 @@ Usage:
   first upload. --project and --product (SHAWSEC_PROJECT, SHAWSEC_PRODUCT) still work but are deprecated.
 
 Environment:
-  SHAWSEC_TOKEN    CI token from ShawSec (Settings > CI tokens). Required for push.
+  SHAWSEC_TOKEN    API key from ShawSec (Settings > API keys). Required for push.
   SHAWSEC_ASSET    default for --asset
   SHAWSEC_API_URL  API address (default ` + defaultAPI + `)
 
@@ -296,7 +296,7 @@ func cmdPush(args []string) int {
 	if err != nil {
 		var apiErr *client.APIError
 		if errors.As(err, &apiErr) && apiErr.Status == 401 {
-			fmt.Fprintln(os.Stderr, "error: the token was rejected. Create a new one in ShawSec under Settings > CI tokens.")
+			fmt.Fprintln(os.Stderr, "error: the API key was rejected. Create a new one in ShawSec under Settings > API keys.")
 			return 1
 		}
 		fmt.Fprintln(os.Stderr, "error:", err)

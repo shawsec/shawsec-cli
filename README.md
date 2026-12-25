@@ -13,7 +13,7 @@ shawsec sbom [path] -o bom.cdx.json     # uses syft, cdxgen or trivy if installe
 shawsec push --asset ledger-pos --version v5.2.0 --file bom.cdx.json [--name "Ledger POS"]
 shawsec version
 ```
-`push` needs `SHAWSEC_TOKEN` (create it in ShawSec under Settings > CI tokens). `SHAWSEC_API_URL` defaults to
+`push` needs `SHAWSEC_TOKEN`, an API key with the CLI's scopes (create it in ShawSec under Settings > API keys). `SHAWSEC_API_URL` defaults to
 `https://api.shawsec.ai`; for local development use `http://localhost:5004`. Plain `http://` is refused for any
 other host, so the token is never sent unencrypted.
 
@@ -35,7 +35,7 @@ and pass it with `--file`. CycloneDX and SPDX JSON are accepted.
 
 ## Teelo AI in your editor and AI agents
 
-Sign in as yourself (not a CI token) and use Teelo AI and ShawSec's data from VS Code, Claude, Cursor or any
+Sign in as yourself (not an API key) and use Teelo AI and ShawSec's data from VS Code, Claude, Cursor or any
 MCP client:
 
 ```sh

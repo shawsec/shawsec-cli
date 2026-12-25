@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// DeviceTokenPrefix starts a sign-in's token (shawsec login), as shs_ starts a CI token.
+// DeviceTokenPrefix starts a sign-in's token (shawsec login), as shs_ starts an API key.
 const DeviceTokenPrefix = "shsd_"
 
 // DeviceLogin is a sign-in waiting for its person: they open VerificationURIComplete and approve UserCode there.
