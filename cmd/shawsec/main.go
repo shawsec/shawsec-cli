@@ -270,7 +270,7 @@ func cmdPush(args []string) int {
 			fmt.Fprintln(os.Stderr, "error:", polErr)
 			return 1
 		}
-		res, err := c.PushBranch(client.PushInput{Ref: ref, File: *file, Secrets: scan.report, Source: src}, pol.Asset, src.Branch)
+		res, err := c.PushBranch(client.PushInput{Ref: ref, File: *file, Secrets: scan.report, Source: withIgnore(src, scan.ignore)}, pol.Asset, src.Branch)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
@@ -290,7 +290,7 @@ func cmdPush(args []string) int {
 	res, err := c.PushSBOM(client.PushInput{
 		Ref: ref, Version: *ver, File: *file, ProjectName: *name, Kind: *kind, Secrets: scan.report,
 		Dockerfiles: sbom.FindDockerfiles(*secretsDir),
-		Source:      source.Detect(source.Getenv, *secretsDir),
+		Source:      withIgnore(source.Detect(source.Getenv, *secretsDir), scan.ignore),
 		IaC:         infra,
 	})
 	if err != nil {
@@ -448,10 +448,22 @@ func scanPolicy(ref client.Ref) client.ScanPolicy {
 	return pol.Scan
 }
 
+// uploadSource is where the build comes from, with the repository's .shawsecignore patterns: ShawSec keeps them with
+// the release and shows them in the repository's settings.
+type uploadSource struct {
+	source.Info
+	SecretIgnore []string `json:"secret_ignore,omitempty"`
+}
+
+func withIgnore(src source.Info, patterns []string) uploadSource {
+	return uploadSource{Info: src, SecretIgnore: patterns}
+}
+
 type secretScan struct {
-	report   []byte // JSON for the upload; nil when scanning is off
-	blocking int    // secrets without an exception, when the policy fails the build
-	failed   bool   // could not scan although the policy asks for it
+	ignore   []string // the repository's .shawsecignore patterns, sent with the upload so ShawSec shows them
+	report   []byte   // JSON for the upload; nil when scanning is off
+	blocking int      // secrets without an exception, when the policy fails the build
+	failed   bool     // could not scan although the policy asks for it
 }
 
 // scanSecrets applies the project's secret-scanning policy: off unless someone turned it on for the project.
@@ -465,10 +477,20 @@ func scanSecrets(pol secrets.Policy, dir, sbomFile string) secretScan {
 	for _, s := range secrets.UseCustom(pol.CustomRules) {
 		fmt.Fprintln(os.Stderr, "warning: skipping your own secret pattern", s)
 	}
-	found, err := secrets.Scan(dir, sbomFile)
+	patterns, unusable, err := secrets.ReadIgnore(dir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not read %s: %v\n", secrets.IgnoreFile, err)
+	}
+	for _, u := range unusable {
+		fmt.Fprintf(os.Stderr, "warning: %s: skipping %s\n", secrets.IgnoreFile, u)
+	}
+	found, _, err := secrets.ScanIgnoring(dir, secrets.CompileIgnore(patterns), sbomFile)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: secret scan failed:", err)
 		return secretScan{failed: pol.FailBuild}
+	}
+	if len(patterns) > 0 {
+		fmt.Fprintf(os.Stderr, "secret scan: leaving out what %s lists (%d pattern(s))\n", secrets.IgnoreFile, len(patterns))
 	}
 	found = pol.Wanted(found)
 	now := time.Now()
@@ -490,7 +512,7 @@ func scanSecrets(pol secrets.Policy, dir, sbomFile string) secretScan {
 	if found == nil {
 		report = []byte("[]")
 	}
-	out := secretScan{report: report}
+	out := secretScan{report: report, ignore: patterns}
 	if pol.FailBuild {
 		out.blocking = blocking
 	}

@@ -90,8 +90,8 @@ Rocky Linux, AlmaLinux, SUSE Linux Enterprise, openSUSE Leap and Tumbleweed.
 
 ## Scan policy and build gate
 Set in ShawSec and read by the CLI with `SHAWSEC_TOKEN`: the Dockerfile in the repository's Settings > Container
-security; the paths to skip and the build gate in Settings > Scanning, which a repository or container image can
-override in its own Settings > Security scanning:
+security; the paths to skip and the build gate follow the organization's defaults, which a repository or container
+image can change in its own Settings > Security scanning:
 - **Dockerfile**: a path from the repository root such as `backend/Dockerfile` (a folder means its Dockerfile).
   Without one, `Dockerfile` at the root is used, or the only Dockerfile found. The build context is the Dockerfile's
   folder; ShawSec only reads the base image, nothing is built. For a repository that ships several images, give each
@@ -139,8 +139,8 @@ make image     # Docker image with syft included
 
 ## Secret scanning
 
-If your plan includes secret scanning and it is turned on (ShawSec: Settings > Scanning, or a repository's or
-container image's own Settings > Security scanning), `shawsec push` first checks `--secrets-dir` (default `.`) for passwords, keys and
+If your plan includes secret scanning and it is turned on (a repository's or container image's Settings > Security
+scanning in ShawSec), `shawsec push` first checks `--secrets-dir` (default `.`) for passwords, keys and
 tokens. Secret values never leave CI: ShawSec receives the rule, file, line, a masked preview and a
 fingerprint, plus, by default, up to 5 lines of code on each side of the secret (every secret found in the file
 masked, private-key blocks blanked) to help whoever fixes it. Set `SHAWSEC_SECRET_CODE=off` to send no code. Placeholders (`changeme`, `${VAR}`, `<token>`) and low-randomness test values are ignored.
@@ -148,9 +148,22 @@ Exceptions (file patterns such as `.env.ci` or `tests/*`, a kind of secret, or o
 managed in ShawSec. With "Fail the build", `push` uploads the SBOM and then exits 1 if a secret without
 an exception was found.
 
+To leave files out from the repository itself, commit a `.shawsecignore` at the root of `--secrets-dir`: one pattern
+a line, `#` for comments. A pattern without `/` matches the file name in any folder (`*.example`, `.env.ci`); with `/`
+it matches from the root, and `*` also crosses folders (`test/fixtures/*`); a trailing `/` covers a whole folder
+(`testdata/`). Negations (`!`) are not supported. Files it covers are not scanned and nothing from them is sent;
+ShawSec shows the patterns in the repository's settings, and its own scans of a connected repository read the same file.
+
+```
+# .shawsecignore
+test/fixtures/
+*.example
+.env.ci
+```
+
 ## Licences and infrastructure as code
 
-Both are set for the organization in ShawSec (Settings > Scanning), and a repository or container image can override them in its own Settings > Security scanning: each off, report only or fail the build.
+Both follow the organization's defaults, and a repository or container image can change them in its own Settings > Security scanning: each off, report only or fail the build.
 
 - **Licences**: ShawSec reads each component's licence from the SBOM and judges it by your scanning rules (licences or whole
   categories, such as strong copyleft, denied or to review; single packages allowed with a reason). With "Fail the

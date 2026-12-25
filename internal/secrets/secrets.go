@@ -178,6 +178,13 @@ func withContext(found []Finding, values []string, raw []byte) {
 // Scan walks root and returns the secrets it finds, sorted by file and line. skip lists extra paths
 // (relative to root) to leave out, such as the SBOM file being uploaded.
 func Scan(root string, skip ...string) ([]Finding, error) {
+	found, _, err := ScanIgnoring(root, IgnoreSet{}, skip...)
+	return found, err
+}
+
+// ScanIgnoring is Scan leaving out what the repository's .shawsecignore lists (a folder it covers is not walked).
+// ignored counts the files left out that way.
+func ScanIgnoring(root string, ignore IgnoreSet, skip ...string) (found []Finding, ignored int, err error) {
 	skipSet := map[string]bool{}
 	for _, s := range skip {
 		if rel, err := filepath.Rel(root, s); err == nil {
@@ -185,18 +192,22 @@ func Scan(root string, skip ...string) ([]Finding, error) {
 		}
 	}
 	var out []Finding
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
-			}
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if p != root && (skipDirs[d.Name()] || !ignore.Empty() && ignore.Ignored(rel+"/")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !ignore.Empty() && ignore.Ignored(rel) {
+			ignored++
+			return nil
+		}
 		lower := strings.ToLower(d.Name())
 		if skipSet[rel] || skipFiles[d.Name()] || skipExt[filepath.Ext(lower)] || strings.HasSuffix(lower, ".min.js") || !d.Type().IsRegular() {
 			return nil
@@ -217,7 +228,7 @@ func Scan(root string, skip ...string) ([]Finding, error) {
 		}
 		return out[i].Line < out[j].Line
 	})
-	return out, err
+	return out, ignored, err
 }
 
 func scanText(file string, raw []byte) []Finding {
