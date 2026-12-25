@@ -20,10 +20,11 @@ import (
 type rule struct {
 	id         string
 	re         *regexp.Regexp
-	group      int     // capture group holding the secret (0: whole match)
-	minEntropy float64 // for loose rules: skip low-randomness values such as "password123"
-	loose      bool    // value-based rule: skip placeholders like changeme, ${VAR}, <token>
-	minLen     int     // skip shorter values (the organization's own patterns: 8)
+	group      int               // capture group holding the secret (0: whole match)
+	minEntropy float64           // for loose rules: skip low-randomness values such as "password123"
+	loose      bool              // value-based rule: skip placeholders like changeme, ${VAR}, <token>
+	minLen     int               // skip shorter values (the organization's own patterns: 8)
+	valid      func(string) bool // a value the pattern finds must pass it too (a ShawSec token's checksum)
 }
 
 // Rules, most specific first; each line reports at most one secret per rule.
@@ -41,6 +42,7 @@ var rules = []rule{
 	{id: "anthropic-api-key", re: regexp.MustCompile(`\b(sk-ant-[A-Za-z0-9_-]{40,})\b`), group: 1},
 	{id: "npm-token", re: regexp.MustCompile(`\b(npm_[A-Za-z0-9]{36})\b`), group: 1},
 	{id: "sendgrid-api-key", re: regexp.MustCompile(`\b(SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43})\b`), group: 1},
+	{id: "shawsec-token", re: regexp.MustCompile(`\b((?:shs|shsd|shsk)_(?:[0-9A-Za-z]{46}|[A-Za-z0-9_-]{43}))(?:$|[^\w-])`), group: 1, valid: shawsecToken},
 	{id: "jwt", re: regexp.MustCompile(`\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{16,})\b`), group: 1},
 	// user:password@host in a URL (database and broker connection strings)
 	{id: "password-in-url", re: regexp.MustCompile(`\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@"']{1,64}:([^\s:/@"']{4,128})@[^\s/"']+`), group: 1, minEntropy: 2.5, loose: true},
@@ -261,6 +263,9 @@ func lineSecrets(text string) []lineHit {
 			continue
 		}
 		if r.minEntropy > 0 && entropy(value) < r.minEntropy {
+			continue
+		}
+		if r.valid != nil && !r.valid(value) {
 			continue
 		}
 		seen[value] = true
