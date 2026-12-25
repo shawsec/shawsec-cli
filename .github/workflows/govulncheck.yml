@@ -1,9 +1,10 @@
 name: govulncheck
-# Known vulnerabilities in the Go modules this code calls (golang.org/x/vuln). Weekly too: new advisories come out
-# without a change here.
+# Known vulnerabilities in the Go modules this code calls (golang.org/x/vuln): at a push that changes the modules, at
+# each pull request, and weekly, since new advisories come out without a change here.
 on:
   push:
     branches: [develop, stage, main]
+    paths: [go.mod, go.sum, .github/workflows/govulncheck.yml]
   pull_request:
   schedule:
     - cron: "17 6 * * 1"
