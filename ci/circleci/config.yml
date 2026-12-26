@@ -5,7 +5,7 @@ version: 2.1
 jobs:
   shawsec-sbom:
     docker:
-      - image: ghcr.io/shawsec/cli:0.4.0
+      - image: ghcr.io/shawsec/cli:0.5.0
     environment:
       SHAWSEC_ASSET: ledger-pos   # its slug in ShawSec (created on its first upload)
     steps:

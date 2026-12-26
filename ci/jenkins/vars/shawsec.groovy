@@ -3,7 +3,7 @@
 // Add this repository as a Global Pipeline Library named "shawsec" (Manage Jenkins > System),
 // store your CI token as a "Secret text" credential with id "shawsec-token", then:
 //
-//   @Library('shawsec@v0.4.0') _
+//   @Library('shawsec@v0.5.0') _
 //   pipeline {
 //     agent any
 //     stages {
@@ -40,7 +40,7 @@ def call(Map args = [:]) {
   String dockerfile = args.dockerfile ?: ''
   String apiUrl = args.apiUrl ?: 'https://api.shawsec.ai'
   String credentialsId = args.credentialsId ?: 'shawsec-token'
-  String image = args.image ?: 'ghcr.io/shawsec/cli:0.4.0'
+  String image = args.image ?: 'ghcr.io/shawsec/cli:0.5.0'
   String out = sbomFile ?: 'bom.cdx.json'
 
   // Values go through the environment, not string interpolation, so they are never parsed by the shell.
