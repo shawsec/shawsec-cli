@@ -244,7 +244,7 @@ func scanText(file string, raw []byte) []Finding {
 		if len(text) > 4000 { // minified or generated: too noisy
 			continue
 		}
-		for _, h := range lineSecrets(text) {
+		for _, h := range lineSecrets(text, file, true) {
 			values = append(values, h.value)
 			out = append(out, Finding{Rule: h.rule, File: file, Line: line, Fingerprint: Fingerprint(h.value), Preview: preview(h.value), value: h.value})
 		}
@@ -254,16 +254,23 @@ func scanText(file string, raw []byte) []Finding {
 
 type lineHit struct{ rule, value string }
 
-// lineSecrets is every secret on one line, the most specific rule first.
-func lineSecrets(text string) []lineHit {
+// lineSecrets is every secret on one line, the most specific rule first. path is the file's: with filter, a value
+// that is code (a call, a name the code reads, an unquoted value in a source file) is not taken for a secret, as
+// ShawSec's own scan decides (notAValue).
+func lineSecrets(text, path string, filter bool) []lineHit {
 	var out []lineHit
 	seen := map[string]bool{}
+	code := isCode(path)
 	for _, r := range ordered {
-		m := r.re.FindStringSubmatch(text)
+		m := r.re.FindStringSubmatchIndex(text)
 		if m == nil {
 			continue
 		}
-		value := m[r.group]
+		start := m[2*r.group]
+		if start < 0 {
+			continue
+		}
+		value := text[start:m[2*r.group+1]]
 		if seen[value] {
 			continue // a more specific rule already reported it
 		}
@@ -271,6 +278,9 @@ func lineSecrets(text string) []lineHit {
 			continue
 		}
 		if r.loose && placeholder.MatchString(value) {
+			continue
+		}
+		if filter && r.loose && notAValue(text, start, value, code, r.id == "generic-secret") {
 			continue
 		}
 		if r.minEntropy > 0 && entropy(value) < r.minEntropy {
@@ -305,7 +315,7 @@ func Redact(raw []byte) []byte {
 			lines[i] = ""
 			continue
 		}
-		hits := lineSecrets(l)
+		hits := lineSecrets(l, "", false) // masking before upload: anything that may be one
 		sort.Slice(hits, func(a, b int) bool { return len(hits[a].value) > len(hits[b].value) })
 		for _, h := range hits {
 			l = strings.ReplaceAll(l, h.value, Mask(h.value))
@@ -342,4 +352,47 @@ func entropy(s string) float64 {
 		h -= p * math.Log2(p)
 	}
 	return h
+}
+
+// codeExt are source files: there a value the name-based rule finds unquoted is code (token = jwt.sign(...)).
+var codeExt = []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".java", ".kt", ".kts", ".scala", ".cs",
+	".rb", ".php", ".rs", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp", ".dart", ".groovy"}
+
+func isCode(path string) bool {
+	p := strings.ToLower(path)
+	for _, e := range codeExt {
+		if strings.HasSuffix(p, e) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	reDottedName = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$`)
+	reCall       = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$.]*\(`)
+	reReference  = regexp.MustCompile(`^[A-Za-z_$][\p{L}\p{N}_$]*(?:\??\.[A-Za-z_$][\p{L}\p{N}_$]*)+(?:\??[.(\[].*)?$|^[A-Za-z_$][\p{L}\p{N}_$]*[(\[].*$`)
+)
+
+// notAValue reports whether what a value-based rule found is not a value: text other than ASCII, and for the
+// name-based rule a dotted lower-case name (a message key), a call (jwt.sign(), a value followed by a space inside
+// quotes (a sentence), an unquoted value in source code, or a name the code reads (process.env.DB_PASSWORD).
+func notAValue(text string, start int, value string, code, named bool) bool {
+	for _, r := range value {
+		if r > 127 {
+			return true
+		}
+	}
+	if !named {
+		return false
+	}
+	if reDottedName.MatchString(value) || reCall.MatchString(value) {
+		return true
+	}
+	quoted := start > 0 && strings.ContainsRune("\"'`", rune(text[start-1]))
+	end := start + len(value)
+	if quoted && end < len(text) && text[end] == ' ' {
+		return true
+	}
+	return !quoted && (code || reReference.MatchString(value))
 }

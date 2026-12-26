@@ -197,3 +197,28 @@ func TestCustomRules(t *testing.T) {
 		t.Fatalf("custom should win over generic-secret: %+v", found)
 	}
 }
+
+// TestCodeIsNotASecret: what the name-based rule finds in code is not a value (as ShawSec's own scan decides): a
+// call, a name the code reads, an unquoted value in a source file; a quoted one still is.
+func TestCodeIsNotASecret(t *testing.T) {
+	pass := "Storefront" + "2024!x"
+	for _, c := range []struct {
+		line, path string
+		want       bool
+	}{
+		{`  const token = jwt.sign({ user: req.body.user }, JWT_SECRET, { algorithm: "HS256" });`, "src/server.js", false},
+		{`  password: process.env.DB_PASSWORD,`, "config/db.yml", false},
+		{`DB_PASSWORD = settings.DATABASE_PASSWORD_VALUE`, "app/conf.py", false},
+		{`  password: "` + pass + `",`, "src/server.js", true},
+		{`DB_PASSWORD=` + pass, ".env", true},
+		{`api_token: ` + pass, "deploy/values.yaml", true},
+	} {
+		got := false
+		for _, h := range lineSecrets(c.line, c.path, true) {
+			got = got || h.rule == "generic-secret"
+		}
+		if got != c.want {
+			t.Errorf("%s %q: %v", c.path, c.line, got)
+		}
+	}
+}

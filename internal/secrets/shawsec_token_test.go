@@ -27,7 +27,7 @@ func token(prefix string, seed int) string {
 
 func TestShawSecToken(t *testing.T) {
 	found := func(line string) string {
-		for _, h := range lineSecrets(line) {
+		for _, h := range lineSecrets(line, "", true) {
 			if h.rule == "shawsec-token" {
 				return h.value
 			}
