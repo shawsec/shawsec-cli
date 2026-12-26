@@ -222,3 +222,16 @@ func TestCodeIsNotASecret(t *testing.T) {
 		}
 	}
 }
+
+// TestDocumentedExamples: AWS's documentation key pair, in a .env.example, is nobody's secret.
+func TestDocumentedExamples(t *testing.T) {
+	id, secret := "AKIAIOSFODNN7"+"EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCY"+"EXAMPLEKEY"
+	for _, line := range []string{"AWS_ACCESS_KEY_ID=" + id, "AWS_SECRET_ACCESS_KEY=" + secret} {
+		if hits := lineSecrets(line, ".env.example", true); len(hits) != 0 {
+			t.Errorf("%s: %v", line, hits)
+		}
+	}
+	if hits := lineSecrets("AWS_ACCESS_KEY_ID=AKIAQ7X2"+"EXAMPLEKEY77", ".env", true); len(hits) == 0 {
+		t.Error("a made-up key is still one")
+	}
+}

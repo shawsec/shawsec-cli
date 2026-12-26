@@ -271,7 +271,7 @@ func lineSecrets(text, path string, filter bool) []lineHit {
 			continue
 		}
 		value := text[start:m[2*r.group+1]]
-		if seen[value] {
+		if seen[value] || documented[value] {
 			continue // a more specific rule already reported it
 		}
 		if len(value) < r.minLen {
@@ -366,6 +366,13 @@ func isCode(path string) bool {
 		}
 	}
 	return false
+}
+
+// documented are the example credentials vendors publish in their documentation (AWS's access key pairs): found in
+// a README or .env.example, they are not anyone's secret. Gitleaks leaves them out too.
+var documented = map[string]bool{
+	"AKIAIOSFODNN7EXAMPLE": true, "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY": true,
+	"AKIAI44QH8DHBEXAMPLE": true, "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY": true,
 }
 
 var (
