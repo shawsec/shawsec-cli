@@ -291,7 +291,7 @@ func cmdPush(args []string) int {
 	// where the repository declares its dependencies: whether a vulnerable package is its own choice, and the line its
 	// upgrade changes (an image's packages are fixed through its build, so none are sent for one)
 	var declared []byte
-	if *kind != "container" {
+	if *kind != "container" && !imageSBOM(*file) {
 		files := manifests.Find(*secretsDir, pol.Scan.IgnorePaths, sbom.Match)
 		declared = iac.JSON(files)
 		if len(files) > 0 {
@@ -552,4 +552,25 @@ func reorder(args []string) []string {
 		}
 	}
 	return append(flags, pos...)
+}
+
+// imageSBOM reports whether the SBOM is a container image's: CycloneDX names what it describes in
+// metadata.component.type, "container" for an image (as ShawSec tells an image from source).
+func imageSBOM(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var doc struct {
+		Metadata struct {
+			Component struct {
+				Type string `json:"type"`
+			} `json:"component"`
+		} `json:"metadata"`
+	}
+	if json.NewDecoder(f).Decode(&doc) != nil {
+		return false
+	}
+	return doc.Metadata.Component.Type == "container"
 }

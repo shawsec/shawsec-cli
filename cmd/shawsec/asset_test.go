@@ -3,6 +3,8 @@ package main
 import (
 	"flag"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -43,5 +45,27 @@ func TestAssetRef(t *testing.T) {
 		for k := range tc.env {
 			t.Setenv(k, "")
 		}
+	}
+}
+
+// TestImageSBOM: an image's SBOM (CycloneDX metadata.component.type container) sends no dependency files.
+func TestImageSBOM(t *testing.T) {
+	dir := t.TempDir()
+	for name, want := range map[string]bool{
+		`{"metadata":{"component":{"type":"container","name":"app"}},"components":[]}`:   true,
+		`{"metadata":{"component":{"type":"application","name":"app"}},"components":[]}`: false,
+		`{"components":[]}`: false,
+		`not json`:          false,
+	} {
+		p := filepath.Join(dir, "bom.json")
+		if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if imageSBOM(p) != want {
+			t.Errorf("%s: want %v", name, want)
+		}
+	}
+	if imageSBOM(filepath.Join(dir, "none.json")) {
+		t.Error("a missing file")
 	}
 }
