@@ -12,7 +12,7 @@
 # Prints the install directory on the last line; add it to PATH.
 set -eu
 
-SHAWSEC_VERSION="${SHAWSEC_VERSION:-v0.5.0}"
+SHAWSEC_VERSION="${SHAWSEC_VERSION:-v0.5.1}"
 SYFT_VERSION="${SYFT_VERSION:-v1.57.2}"
 DIR="${SHAWSEC_INSTALL_DIR:-$HOME/.shawsec/bin}"
 BASE="${SHAWSEC_DOWNLOAD_URL:-https://github.com/shawsec/shawsec-cli/releases/download/$SHAWSEC_VERSION}"
