@@ -440,3 +440,25 @@ func TestRefSlug(t *testing.T) {
 		}
 	}
 }
+
+// TestPushSBOMDependencyFiles: the dependency files go as manifests; a ShawSec that does not take them yet (a 422
+// naming the field) gets the upload again without them.
+func TestPushSBOMDependencyFiles(t *testing.T) {
+	api := newAPI(t, func(n int, r seen, w http.ResponseWriter) {
+		if strings.Contains(string(r.Body), `"manifests"`) {
+			answer(w, 422, `{"detail":"validation failed","reason":"Invalid","errors":[{"location":"body.manifests","message":"unexpected property"}]}`)
+			return
+		}
+		answer(w, 201, evidenceAnswer)
+	})
+	in := PushInput{Ref: Ref{Project: "ledger-pos"}, Version: "1", File: writeSBOM(t, sbomFile),
+		Manifests: []byte(`[{"path":"package.json","text":"{}"}]`)}
+	if _, err := testClient(api.URL, &bytes.Buffer{}).PushSBOM(in); err != nil {
+		t.Fatal(err)
+	}
+	reqs := api.seen()
+	if len(reqs) != 2 || !strings.Contains(string(reqs[0].Body), `"manifests":[{"path":"package.json"`) ||
+		strings.Contains(string(reqs[1].Body), "manifests") {
+		t.Fatalf("%d requests", len(reqs))
+	}
+}

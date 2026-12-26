@@ -128,6 +128,7 @@ type PushInput struct {
 	Dockerfiles []string // Dockerfile/Containerfile paths found in the repository, for the project's scan policy
 	Source      any      // where it was built (source.Info), sent as JSON; nil: not sent
 	IaC         []byte   // JSON list of {path, text}: infrastructure-as-code files, secrets masked; nil: not sent
+	Manifests   []byte   // JSON list of {path, text}: the dependency files, secrets masked; nil: not sent
 }
 
 // assetName is the display name to send. With the deprecated --product and a sub-project, older CLIs sent the name
@@ -163,6 +164,19 @@ type FieldError struct {
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("ShawSec API returned %d: %s", e.Status, e.Detail)
+}
+
+// names reports whether the error is about the request's field (its detail, or a field error's location).
+func (e *APIError) names(field string) bool {
+	if strings.Contains(e.Detail, field) {
+		return true
+	}
+	for _, f := range e.Errors {
+		if strings.Contains(f.Location, field) || strings.Contains(f.Message, field) {
+			return true
+		}
+	}
+	return false
 }
 
 // Asset is a repository or container image, as the API names it.
@@ -206,6 +220,12 @@ func (c *Client) PushSBOM(in PushInput) (*PushResult, error) {
 		return nil, err
 	}
 	raw, err := c.send(http.MethodPost, apiPrefix+"/evidence", b.bytes(), newKey())
+	var apiErr *APIError
+	if err != nil && in.Manifests != nil && errors.As(err, &apiErr) && apiErr.Status == 422 && apiErr.names("manifests") {
+		// a ShawSec that does not read dependency files yet: the upload goes without them
+		in.Manifests = nil
+		return c.PushSBOM(in)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +270,12 @@ func (in PushInput) alongside(b *body, release bool) error {
 			return errors.New("the infrastructure-as-code files are not valid JSON")
 		}
 		b.raw("iac", in.IaC)
+	}
+	if release && in.Manifests != nil {
+		if !json.Valid(in.Manifests) {
+			return errors.New("the dependency files are not valid JSON")
+		}
+		b.raw("manifests", in.Manifests)
 	}
 	return nil
 }

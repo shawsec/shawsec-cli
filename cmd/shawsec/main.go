@@ -14,6 +14,7 @@ import (
 
 	"github.com/shawsec/shawsec-cli/internal/client"
 	"github.com/shawsec/shawsec-cli/internal/iac"
+	"github.com/shawsec/shawsec-cli/internal/manifests"
 	"github.com/shawsec/shawsec-cli/internal/sbom"
 	"github.com/shawsec/shawsec-cli/internal/secrets"
 	"github.com/shawsec/shawsec-cli/internal/source"
@@ -287,11 +288,22 @@ func cmdPush(args []string) int {
 			fmt.Fprintf(os.Stderr, "checking %d infrastructure-as-code file(s) (secrets masked before upload)\n", len(files))
 		}
 	}
+	// where the repository declares its dependencies: whether a vulnerable package is its own choice, and the line its
+	// upgrade changes (an image's packages are fixed through its build, so none are sent for one)
+	var declared []byte
+	if *kind != "container" {
+		files := manifests.Find(*secretsDir, pol.Scan.IgnorePaths, sbom.Match)
+		declared = iac.JSON(files)
+		if len(files) > 0 {
+			fmt.Fprintf(os.Stderr, "reading %d dependency file(s) for the lines that name packages (secrets masked before upload)\n", len(files))
+		}
+	}
 	res, err := c.PushSBOM(client.PushInput{
 		Ref: ref, Version: *ver, File: *file, ProjectName: *name, Kind: *kind, Secrets: scan.report,
 		Dockerfiles: sbom.FindDockerfiles(*secretsDir),
 		Source:      withIgnore(source.Detect(source.Getenv, *secretsDir), scan.ignore),
 		IaC:         infra,
+		Manifests:   declared,
 	})
 	if err != nil {
 		var apiErr *client.APIError
