@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [develop, stage, main]
+    branches: [develop, stage] # not main: it ran on develop and stage already
   pull_request:
 permissions:
   contents: read

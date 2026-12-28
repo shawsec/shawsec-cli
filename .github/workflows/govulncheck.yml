@@ -3,7 +3,7 @@ name: govulncheck
 # each pull request, and weekly, since new advisories come out without a change here.
 on:
   push:
-    branches: [develop, stage, main]
+    branches: [develop, stage] # not main: it ran on develop and stage already
     paths: [go.mod, go.sum, .github/workflows/govulncheck.yml]
   pull_request:
   schedule:
